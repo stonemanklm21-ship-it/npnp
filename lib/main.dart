@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:intl/intl.dart';
-
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
+import 'dart:async';
 
 void main() {
     WidgetsFlutterBinding.ensureInitialized();
- // MobileAds.instance.initialize(); // ✅ important
+    MobileAds.instance.initialize();
   runApp(const MyApp());
 }
 
@@ -132,6 +134,8 @@ class DogTrackerHome extends StatefulWidget {
 }
 
 class _DogTrackerHomeState extends State<DogTrackerHome> {
+BannerAd? _bannerAd;
+  bool _isAdLoaded = false;
 
   late DateTime _focusedDay;
   late DateTime _selectedDay;
@@ -147,19 +151,39 @@ class _DogTrackerHomeState extends State<DogTrackerHome> {
 
   String get _selectedDog => _dogs[_selectedDogIndex];
 
-  @override
+@override
   void initState() {
-    super.initState();
-     final now = DateTime.now();
-  _focusedDay = now;     // ✅ ADD
-  _selectedDay = now; 
+  super.initState();
 
-    _loadData();
-  }
+  final now = DateTime.now();
+  _focusedDay = now;
+  _selectedDay = now;
+
+  _loadData();
+
+  _bannerAd = BannerAd(
+    adUnitId: "ca-app-pub-3940256099942544/6300978111", // Test ad unit ID
+    size: AdSize.banner,
+    request: const AdRequest(),
+    listener: BannerAdListener(
+      onAdLoaded: (ad) {
+        setState(() {
+          _isAdLoaded = true;
+        });
+      },
+      onAdFailedToLoad: (ad, error) {
+        ad.dispose();
+      },
+    ),
+  );
+
+  _bannerAd!.load();
+}
 
   @override
   void dispose() {
     _setupDogNameController.dispose();
+      _bannerAd?.dispose(); 
     super.dispose();
   }
 
@@ -295,10 +319,16 @@ class _DogTrackerHomeState extends State<DogTrackerHome> {
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const PrivacyPolicyPage()),
       );
-    }
+    } else if (value == 'support') {
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => const SupportPage(),
+    ),
+  );
+  }
   }
 
-  Widget _buildInitialSetup() {
+  Widget _buildInitialSetup() { // Build the initial setup UI, first time use only
     void addDogName() {
       final dogName = _setupDogNameController.text.trim();
       if (dogName.isEmpty) {
@@ -317,7 +347,7 @@ class _DogTrackerHomeState extends State<DogTrackerHome> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -598,54 +628,58 @@ class _DogTrackerHomeState extends State<DogTrackerHome> {
 if (!_setupComplete) {
   return Scaffold(
     appBar: AppBar(title: const Text('No Pee, No Poo 🐶')),
-    
-    body: Stack(
+
+    body: Column(
       children: [
-        // Background gradient
-        Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                Colors.purple.shade50,
-                Colors.blue.shade100,
-                Colors.orange.shade50,
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+        Expanded(
+          child: Stack(
+            children: [
+              Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.purple.shade50,
+                      Colors.blue.shade100,
+                      Colors.orange.shade50,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 20,
+                left: 20,
+                child: Opacity(
+                  opacity: 0.25,
+                  child: Text('🐾', style: TextStyle(fontSize: 120)),
+                ),
+              ),
+              Positioned(
+                bottom: 40,
+                right: 10,
+                child: Opacity(
+                  opacity: 0.25,
+                  child: Text('🐶', style: TextStyle(fontSize: 140)),
+                ),
+              ),
+              Positioned.fill(
+                child: _buildInitialSetup(),
+              ),
+            ],
           ),
         ),
 
-        // Paw emoji
-        Positioned(
-          top: 20,
-          left: 20,
-          child: Opacity(
-            opacity: 0.25,
-            child: Text('🐾', style: TextStyle(fontSize: 120)),
+        if (_isAdLoaded)
+          SizedBox(
+            height: _bannerAd!.size.height.toDouble(),
+            child: AdWidget(ad: _bannerAd!),
           ),
-        ),
-
-        // Dog emoji
-        Positioned(
-          bottom: 40,
-          right: 10,
-          child: Opacity(
-            opacity: 0.25,
-            child: Text('🐶', style: TextStyle(fontSize: 140)),
-          ),
-        ),
-
-        // Your setup UI
-        Positioned.fill(
-          child: _buildInitialSetup(),
-        ),
       ],
     ),
   );
 }
-
-    return Scaffold(
+    return Scaffold( //Main screen architecture
       appBar: AppBar(
         title: const Text('No Pee, No Poo 🐶'),
         centerTitle: true,
@@ -654,20 +688,20 @@ if (!_setupComplete) {
             icon: const Icon(Icons.menu),
             onSelected: _onMenuSelected,
             itemBuilder: (context) => [
-              const PopupMenuItem(value: 'calendar', child: Text('Calendar')),
               const PopupMenuItem(value: 'stats', child: Text('Stats')),
               const PopupMenuItem(value: 'manage', child: Text('Manage Pups')),
               const PopupMenuItem(value: 'about', child: Text('About')),
-              const PopupMenuItem(
-                value: 'privacy',
-                child: Text('Privacy Policy'),
-              ),
+            const PopupMenuItem(value: 'privacy', child: Text('Privacy Policy')),
+            const PopupMenuItem(value: 'support', child: Text('Support Dev\'s Pups')),
             ],
           ),
         ],
       ),
-      body: Stack(
+      body: Column(
         children: [
+          Expanded(
+            child: Stack(
+              children: [
           Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -688,7 +722,7 @@ if (!_setupComplete) {
               opacity: 0.25,
               child: Text('🐾', style: TextStyle(fontSize: 120)),
             ),
-          ),
+          ), // Paw emoji
           Positioned(
             bottom: 40,
             right: 10,
@@ -696,7 +730,7 @@ if (!_setupComplete) {
               opacity: 0.25,
               child: Text('🐶', style: TextStyle(fontSize: 140)),
             ),
-          ),
+          ), // Dog emoji
           Positioned.fill(
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -773,12 +807,17 @@ if (!_setupComplete) {
                 ),
                 const SizedBox(height: 20),
                 Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: TableCalendar(
-                      firstDay: DateTime.utc(2024, 1, 1),
-                      lastDay: DateTime.utc(2030, 12, 31),
-                      focusedDay: _focusedDay,
+  child: Padding(
+    padding: const EdgeInsets.all(8),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        return ClipRect(
+          child:TableCalendar(
+          firstDay: DateTime.utc(2024, 1, 1),
+          lastDay: DateTime.utc(2030, 12, 31),
+          focusedDay: _focusedDay,
+          sixWeekMonthsEnforced: false,
+
                       selectedDayPredicate: (day) => _selectedDay == day,
                       onDaySelected: (selectedDay, focusedDay) {
                         if (_isFutureDay(selectedDay)) {
@@ -836,8 +875,10 @@ if (!_setupComplete) {
                                 color: bgColor,
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              alignment: Alignment.center,
-                              child: Column(
+                              alignment: Alignment.center,    
+child: FittedBox(
+  fit: BoxFit.scaleDown,
+child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Text(
@@ -904,6 +945,7 @@ if (!_setupComplete) {
                                   ],
                                 ],
                               ),
+                            ),
                             ),
                           );
                         },
@@ -1114,9 +1156,12 @@ if (!_setupComplete) {
                           );
                         },
                       ),
-                    ),
+                    )
+        );
+      },
                   ),
-                ),
+  ),
+),
                 const SizedBox(height: 20),
                 Card(
                   color: Colors.green.withValues(alpha: 0.15),
@@ -1153,11 +1198,19 @@ if (!_setupComplete) {
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
+      ],
+          ),
+        ),
 
+        if (_isAdLoaded)
+          SizedBox(
+            height: _bannerAd!.size.height.toDouble(),
+            child: AdWidget(ad: _bannerAd!),
+          ),
+      ],
+    ),
+  );
+}
   void _showDayDetails(DateTime day) {
     final record = _getOrCreateRecord(day);
 
@@ -1351,7 +1404,7 @@ class CalendarPage extends StatelessWidget {
   }
 }
 
-class StatsPage extends StatelessWidget {
+class StatsPage extends StatefulWidget {
   final String dog;
   final int monthDaysCount;
   final int allTimeDaysCount;
@@ -1368,83 +1421,171 @@ class StatsPage extends StatelessWidget {
   });
 
   @override
+  State<StatsPage> createState() => _StatsPageState();
+}
+
+class _StatsPageState extends State<StatsPage> {
+
+  BannerAd? _bannerAd;
+  bool _isAdLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _bannerAd = BannerAd(
+      adUnitId: "ca-app-pub-3940256099942544/6300978111", // test ad
+      size: AdSize.banner,
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (ad) {
+          setState(() {
+            _isAdLoaded = true;
+          });
+        },
+        onAdFailedToLoad: (ad, error) {
+          ad.dispose();
+        },
+      ),
+    );
+
+    _bannerAd!.load();
+  }
+
+  @override
+  void dispose() {
+    _bannerAd?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Stats')),
-      body: Stack(
-        children: [
-          Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Colors.orange.shade50,  Colors.blue.shade100, Colors.purple.shade50],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-          ),
-          
-    Positioned(
-      top: 20,
-      right: 10,
-      child: Opacity(
-        opacity: 0.25,
-        child: Text('🐾', style: TextStyle(fontSize: 120)),
-      ),
-    ),
 
-    // 3. Dog emoji (bottom-right)
-    Positioned(
-      bottom: 40,
-      left: 10,
-      child: Opacity(
-        opacity: 0.25,
-        child: Text('🐶', style: TextStyle(fontSize: 140)),
+      body: Column(
+        children: [
+
+          Expanded(
+            child: Stack(
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.orange.shade50,
+                        Colors.blue.shade100,
+                        Colors.purple.shade50
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                ),
+
+                Positioned(
+                  top: 20,
+                  right: 10,
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: Text('🐾', style: TextStyle(fontSize: 120)),
+                  ),
+                ),
+
+                Positioned(
+                  bottom: 40,
+                  left: 10,
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: Text('🐶', style: TextStyle(fontSize: 140)),
+                  ),
+                ),
+
+                Positioned.fill(
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      const SizedBox(height: 16),
+
+                      const Text(
+                        'Paw-some Stats',
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.deepOrange,
+                        ),
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      Text(
+                        'Clean streaks and incident totals for ${widget.dog}.',
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      _buildStatCard(
+                        'Clean streak',
+                        '${widget.cleanStreak} days',
+                        const Color.fromARGB(255, 31, 175, 36),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      _buildStatCard(
+                        'Incident days this month',
+                        '${widget.monthDaysCount}',
+                        Colors.blue,
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      _buildStatCard(
+                        'Incident days all time',
+                        '${widget.allTimeDaysCount}',
+                        Colors.orange,
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      _buildStatCard(
+                        'Total incidents',
+                        '${widget.totalIncidentCount}',
+                        Colors.red,
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      const Text(
+                        'Keep going! Every clean day is a tail wag.',
+                        style:
+                            TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ✅ Banner ad
+          if (_isAdLoaded)
+            SizedBox(
+              height: _bannerAd!.size.height.toDouble(),
+              child: AdWidget(ad: _bannerAd!),
+            ),
+        ],
       ),
-    ),
-Positioned.fill(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            const SizedBox(height: 16),
-            const Text(
-              'Paw-some Stats',
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.bold,
-                color: Colors.deepOrange,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Clean streaks and incident totals for $dog.',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 24),
-            _buildStatCard('Clean streak', '$cleanStreak days', const Color.fromARGB(255, 31, 175, 36)),
-            const SizedBox(height: 12),
-            _buildStatCard('Incident days this month', '$monthDaysCount', Colors.blue),
-            const SizedBox(height: 12),
-            _buildStatCard('Incident days all time', '$allTimeDaysCount', Colors.orange),
-            const SizedBox(height: 12),
-            _buildStatCard('Total incidents', '$totalIncidentCount', Colors.red),
-            const SizedBox(height: 24),
-            const Text(
-              'Keep going! Every clean day is a tail wag.',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-      ),
-    ],
-    ),
     );
   }
-
 
   Widget _buildStatCard(String label, String value, Color color) {
     return Card(
       color: color.withValues(alpha: 0.15),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18)),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -1458,17 +1599,15 @@ Positioned.fill(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    label,
-                    style: const TextStyle(fontSize: 14, color: Colors.black87),
-                  ),
+                  Text(label,
+                      style: const TextStyle(
+                          fontSize: 14, color: Colors.black87)),
                   const SizedBox(height: 4),
                   Text(
                     value,
                     style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
@@ -1500,9 +1639,36 @@ class _ManageDogsPageState extends State<ManageDogsPage> {
   final TextEditingController _dogController = TextEditingController();
   String? _errorText;
 
+  BannerAd? _bannerAd;
+  bool _isAdLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _bannerAd = BannerAd(
+      adUnitId: "ca-app-pub-3940256099942544/6300978111", // test ad
+      size: AdSize.banner,
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (ad) {
+          setState(() {
+            _isAdLoaded = true;
+          });
+        },
+        onAdFailedToLoad: (ad, error) {
+          ad.dispose();
+        },
+      ),
+    );
+
+    _bannerAd!.load();
+  }
+
   @override
   void dispose() {
     _dogController.dispose();
+    _bannerAd?.dispose();
     super.dispose();
   }
 
@@ -1531,280 +1697,601 @@ class _ManageDogsPageState extends State<ManageDogsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Manage Pups')),
-body: Stack(
-  children: [
-    // 1. Background gradient
-    Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.purple.shade50,
-            Colors.blue.shade100,
-            Colors.orange.shade50,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-    ),
 
-    // 2. Paw emoji (top-left)
-    Positioned(
-      top: 60,
-      left: 20,
-      child: Opacity(
-        opacity: 0.25,
-        child: Text('🐾', style: TextStyle(fontSize: 120)),
-      ),
-    ),
+      body: Column(
+        children: [
 
-    // 3. Dog emoji (bottom-right)
-    Positioned(
-      bottom: 40,
-      right: 10,
-      child: Opacity(
-        opacity: 0.25,
-        child: Text('🐶', style: TextStyle(fontSize: 140)),
-      ),
-    ),
-
-    // 4. Your existing content
-    Positioned.fill(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Add or remove pups here.',
-              style: TextStyle(fontSize: 16),
-            ),
-            const SizedBox(height: 16),
-
-            Row(
+          Expanded(
+            child: Stack(
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _dogController,
-                    decoration: InputDecoration(
-                      labelText: 'New pup name',
-                      errorText: _errorText,
-                      border: const OutlineInputBorder(),
+
+                // Background gradient
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.purple.shade50,
+                        Colors.blue.shade100,
+                        Colors.orange.shade50,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    onSubmitted: (_) => _addDog(),
                   ),
                 ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _addDog,
-                  child: const Text('Add'),
+
+                // Paw emoji
+                Positioned(
+                  top: 60,
+                  left: 20,
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: Text('🐾', style: TextStyle(fontSize: 120)),
+                  ),
+                ),
+
+                // Dog emoji
+                Positioned(
+                  bottom: 40,
+                  right: 10,
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: Text('🐶', style: TextStyle(fontSize: 140)),
+                  ),
+                ),
+
+                // Main content
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Add or remove pups here.',
+                          style: TextStyle(fontSize: 16),
+                        ),
+                        const SizedBox(height: 16),
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _dogController,
+                                decoration: InputDecoration(
+                                  labelText: 'New pup name',
+                                  errorText: _errorText,
+                                  border: const OutlineInputBorder(),
+                                ),
+                                onSubmitted: (_) => _addDog(),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              onPressed: _addDog,
+                              child: const Text('Add'),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 24),
+                        const Text(
+                          'Your pups',
+                          style: TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 12),
+
+                        Expanded(
+                          child: ListView.builder(
+                            itemCount: widget.dogs.length,
+                            itemBuilder: (context, index) {
+                              final dogName = widget.dogs[index];
+                              return Card(
+                                color: Colors.white.withValues(alpha: 0.92),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: ListTile(
+                                  title: Text(dogName),
+                                  trailing: IconButton(
+                                    icon: const Icon(Icons.delete_outline),
+                                    onPressed: widget.dogs.length <= 1
+                                        ? null
+                                        : () async {
+                                            final confirmed =
+                                                await showDialog<bool>(
+                                              context: context,
+                                              builder: (context) =>
+                                                  AlertDialog(
+                                                title: const Text('Delete Pup?'),
+                                                content: Text(
+                                                    'Delete "$dogName" and all its records?'),
+                                                actions: [
+                                                  TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.pop(
+                                                            context, false),
+                                                    child:
+                                                        const Text('Cancel'),
+                                                  ),
+                                                  TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.pop(
+                                                            context, true),
+                                                    child:
+                                                        const Text('Delete'),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+
+                                            if (confirmed == true) {
+                                              widget.onRemoveDog(dogName);
+                                              setState(() {});
+                                            }
+                                          },
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
-
-            const SizedBox(height: 24),
-            const Text(
-              'Your pups',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-
-            Expanded(
-              child: ListView.builder(
-                itemCount: widget.dogs.length,
-                itemBuilder: (context, index) {
-                  final dogName = widget.dogs[index];
-                  return Card(
-                    color: Colors.white.withValues(alpha: 0.92), // ✅ important!
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: ListTile(
-                      title: Text(dogName),
-
-                      // 👉 (optional) tap to rename
-                      onTap: () {
-                        // you can hook your rename function here later
-                      },
-
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline),
-onPressed: widget.dogs.length <= 1
-    ? null
-    : () async {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Delete Pup?'),
-            content: Text('Delete "$dogName" and all its records?'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Delete'),
-              ),
-            ],
           ),
-        );
 
-        if (confirmed == true) {
-          widget.onRemoveDog(dogName);
-          setState(() {});
-        }
-      },
-                      ),
-                    ),
-                  );
-                },
-              ),
+          // ✅ Banner ad (correct placement)
+          if (_isAdLoaded)
+            SizedBox(
+              height: _bannerAd!.size.height.toDouble(),
+              child: AdWidget(ad: _bannerAd!),
             ),
-          ],
-        ),
+        ],
       ),
-    ),
-  ],
-),
     );
   }
 }
 
-class AboutPage extends StatelessWidget {
+class AboutPage extends StatefulWidget {
   const AboutPage({super.key});
+
+  @override
+  State<AboutPage> createState() => _AboutPageState();
+}
+
+class _AboutPageState extends State<AboutPage> {
+
+  BannerAd? _bannerAd;
+  bool _isAdLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _bannerAd = BannerAd(
+      adUnitId: "ca-app-pub-3940256099942544/6300978111", // test ad
+      size: AdSize.banner,
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (ad) {
+          setState(() {
+            _isAdLoaded = true;
+          });
+        },
+        onAdFailedToLoad: (ad, error) {
+          ad.dispose();
+        },
+      ),
+    );
+
+    _bannerAd!.load();
+  }
+
+  @override
+  void dispose() {
+    _bannerAd?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('About')),
-body: Stack(
-  children: [
-    // 1. Background gradient
-    Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.blue.shade50,
-            Colors.purple.shade50,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-    ),
 
+      body: Column(
+        children: [
 
-    // 4. Your content
-    Positioned.fill(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: SingleChildScrollView(
-          child: Text(
-            'No Pee, No Poo is a simple app to help you track your dog\'s accidents. \n\n \n\n'
-            'No Pee, No Poo is designed to be easy to use and focuses on the essentials: logging accidents, viewing stats, and keeping track of your pup\'s progress. \n\n \n\n'
-            'The app is developed by DD, a dog lover with two dachshunds named Arty and Dave who inspired this app.',
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+          Expanded(
+            child: Stack(
+              children: [
+
+                // Background gradient
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.blue.shade50,
+                        Colors.purple.shade50,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                ),
+
+                // Content
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SingleChildScrollView(
+                      child: const Text(
+                        'No Pee, No Poo is a simple app to help you track your dog\'s accidents.\n\n\n\n'
+                        'No Pee, No Poo is designed to be easy to use and focuses on the essentials: logging accidents, viewing stats, and keeping track of your pup\'s progress.\n\n\n\n'
+                        'The app is developed by DD, a dog lover with two dachshunds named Arty and Dave who inspired this app.',
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Paw emoji
+                Positioned(
+                  top: 90,
+                  left: 20,
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: Text('🐾', style: TextStyle(fontSize: 120)),
+                  ),
+                ),
+
+                // Dog emoji
+                Positioned(
+                  bottom: 30,
+                  right: 10,
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: Text('🐶', style: TextStyle(fontSize: 140)),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
-    ),
-        // 2. Paw emoji (top-left)
-    Positioned(
-      top: 90,
-      left: 20,
-      child: Opacity(
-        opacity: 0.25,
-        child: Text('🐾', style: TextStyle(fontSize: 120)),
-      ),
-    ),
 
-    // 3. Dog emoji (bottom-right)
-    Positioned(
-      bottom: 30,
-      right: 10,
-      child: Opacity(
-        opacity: 0.25,
-        child: Text('🐶', style: TextStyle(fontSize: 140)),
+          // ✅ Banner ad at bottom
+          if (_isAdLoaded)
+            SizedBox(
+              height: _bannerAd!.size.height.toDouble(),
+              child: AdWidget(ad: _bannerAd!),
+            ),
+        ],
       ),
-    ),
-
-  ],
-),
     );
   }
 }
 
-class PrivacyPolicyPage extends StatelessWidget {
+class PrivacyPolicyPage extends StatefulWidget {
   const PrivacyPolicyPage({super.key});
+
+  @override
+  State<PrivacyPolicyPage> createState() => _PrivacyPolicyPageState();
+}
+
+class _PrivacyPolicyPageState extends State<PrivacyPolicyPage> {
+
+  BannerAd? _bannerAd;
+  bool _isAdLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _bannerAd = BannerAd(
+      adUnitId: "ca-app-pub-3940256099942544/6300978111", // test ad
+      size: AdSize.banner,
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (ad) {
+          setState(() {
+            _isAdLoaded = true;
+          });
+        },
+        onAdFailedToLoad: (ad, error) {
+          ad.dispose();
+        },
+      ),
+    );
+
+    _bannerAd!.load();
+  }
+
+  @override
+  void dispose() {
+    _bannerAd?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Privacy Policy')),
-body: Stack(
-  children: [
-    // 1. Background gradient
-    Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.purple.shade50,
-            Colors.blue.shade100,
-            Colors.orange.shade50,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-    ),
 
-    // 2. Paw emoji (top-left)
-    Positioned(
-      top: 80,
-      left: 20,
-      child: Opacity(
-        opacity: 0.25,
-        child: Text('🐾', style: TextStyle(fontSize: 120),
-        ),
-      ),
-    ),
+      body: Column(
+        children: [
 
-    // 3. Dog emoji (bottom-right)
-    Positioned(
-      bottom: 40,
-      right: 10,
-      child: Opacity(
-        opacity: 0.25,
-        child: Text('🐶', style: TextStyle(fontSize: 140),
-        ),
-      ),
-    ),
+          Expanded(
+            child: Stack(
+              children: [
+                // Background gradient
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.purple.shade50,
+                        Colors.blue.shade100,
+                        Colors.orange.shade50,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                ),
 
-    // 4. Content (on top)
-    Positioned.fill(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: SingleChildScrollView(
-          child: Card(
-            color: Colors.white.withValues(alpha: 0.92),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+                // Paw emoji
+                Positioned(
+                  top: 80,
+                  left: 20,
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: Text('🐾', style: TextStyle(fontSize: 120)),
+                  ),
+                ),
+
+                // Dog emoji
+                Positioned(
+                  bottom: 40,
+                  right: 10,
+                  child: Opacity(
+                    opacity: 0.25,
+                    child: Text('🐶', style: TextStyle(fontSize: 140)),
+                  ),
+                ),
+
+                // Content
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SingleChildScrollView(
+                      child: Card(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text(
+                            'Privacy matters. This app stores your dog names and accident counts locally on your device. '
+                            'No data is shared or uploaded anywhere. If you want to clear your history, use the app settings or uninstall the app.',
+                            style: TextStyle(fontSize: 16),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            child: const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'Privacy matters. This app stores your dog names and accident counts locally on your device. '
-                'No data is shared or uploaded anywhere. If you want to clear your history, use the app settings or uninstall the app.',
-                style: TextStyle(fontSize: 16),
+          ),
+
+          // ✅ Banner ad at bottom
+          if (_isAdLoaded)
+            SizedBox(
+              height: _bannerAd!.size.height.toDouble(),
+              child: AdWidget(ad: _bannerAd!),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class SupportPage extends StatefulWidget {
+  const SupportPage({super.key});
+
+  @override
+  State<SupportPage> createState() => _SupportPageState();
+}
+
+class _SupportPageState extends State<SupportPage> {
+
+  final InAppPurchase _iap = InAppPurchase.instance;
+
+  bool _available = false;
+
+late final StreamSubscription<List<PurchaseDetails>> _subscription;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _initIAP();
+
+    // ✅ Listen for purchase updates
+    _subscription = _iap.purchaseStream.listen((purchases) {
+      _handlePurchases(purchases);
+    });
+  }
+
+  Future<void> _initIAP() async {
+    final available = await _iap.isAvailable();
+    setState(() {
+      _available = available;
+    });
+  }
+
+  Future<void> _buyDonation(String productId) async {
+    final response = await _iap.queryProductDetails({productId});
+
+    if (response.productDetails.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Donations not available yet')),
+      );
+      return;
+    }
+
+    final productDetails = response.productDetails.first;
+
+    final purchaseParam = PurchaseParam(productDetails: productDetails);
+
+    _iap.buyConsumable(purchaseParam: purchaseParam);
+  }
+
+  // ✅ Handle purchase results
+  void _handlePurchases(List<PurchaseDetails> purchases) {
+    for (final purchase in purchases) {
+
+      if (purchase.status == PurchaseStatus.purchased) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Thank you for your support! 🐶'),
+          ),
+        );
+      }
+
+      if (purchase.status == PurchaseStatus.error) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Purchase failed'),
+          ),
+        );
+      }
+
+      // ✅ VERY IMPORTANT (required by Google)
+      if (purchase.pendingCompletePurchase) {
+        _iap.completePurchase(purchase);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _subscription.cancel(); // ✅ clean up listener
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Support the App')),
+
+      body: Stack(
+        children: [
+          // Background
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Colors.purple.shade50,
+                  Colors.blue.shade100,
+                  Colors.orange.shade50,
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
             ),
           ),
-        ),
+
+          // Paw emoji
+          Positioned(
+            top: 80,
+            left: 20,
+            child: Opacity(
+              opacity: 0.25,
+              child: Text('🐾', style: TextStyle(fontSize: 120)),
+            ),
+          ),
+
+          // Dog emoji
+          Positioned(
+            bottom: 40,
+            right: 10,
+            child: Opacity(
+              opacity: 0.25,
+              child: Text('🐶', style: TextStyle(fontSize: 140)),
+            ),
+          ),
+
+          // Content
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text(
+                    "Support Dev's Pups 🐾",
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  const Text(
+                    "If this app has helped you and your pup, you can support development with a small donation.\n\n"
+                    "(This goes towards treats for Arty and Dave 🐶)",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 18),
+                  ),
+
+                  const SizedBox(height: 32),
+
+                  ElevatedButton(
+                    onPressed: _available
+                        ? () => _buyDonation('donate_1')
+                        : null,
+                    child: const Text('💙 Donate £0.99'),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  ElevatedButton(
+                    onPressed: _available
+                        ? () => _buyDonation('donate_3')
+                        : null,
+                    child: const Text('💙 Donate £2.99'),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  ElevatedButton(
+                    onPressed: _available
+                        ? () => _buyDonation('donate_5')
+                        : null,
+                    child: const Text('💙 Donate £4.99'),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  if (!_available)
+                    const Text(
+                      'Donations unavailable (store not ready yet)',
+                      style: TextStyle(fontSize: 14, color: Colors.grey),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
-    ),
-  ],
-),
     );
   }
 }
