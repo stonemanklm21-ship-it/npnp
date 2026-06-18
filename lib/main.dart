@@ -10,56 +10,6 @@ void main() {
   runApp(const MyApp());
 }
 
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
-
-  @override
-  State<SplashScreen> createState() => _SplashScreenState();
-}
-
-class _SplashScreenState extends State<SplashScreen> {
-  @override
-  void initState() {
-    super.initState();
-
-
-Future.delayed(const Duration(seconds: 2), () {
-  if (!mounted) return;  // ✅ ADD THIS LINE
-
-  Navigator.pushReplacement(
-    context,
-    MaterialPageRoute(builder: (_) => const DogTrackerHome()),
-  );
-});
-
-  }
-
-@override
-Widget build(BuildContext context) {
-  return Scaffold(
-    body: Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.purple.shade50,
-            Colors.blue.shade100,
-            Colors.orange.shade50,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Center(
-        child: Image.asset(
-          'assets/splash.png',
-          width: 400, // you can tweak this
-        ),
-      ),
-    ),
-  );
-}
-}
-
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -71,7 +21,7 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.amber),
         useMaterial3: true,
       ),
-      home: const SplashScreen(),
+      home: const DogTrackerHome(),
     );
   }
 }
