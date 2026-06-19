@@ -1146,7 +1146,7 @@ child: Column(
                                   ] else if (showStar) ...[
                                     const SizedBox(height: 2),
                                     const Text(
-                                      '🍖',
+                                      '⭐',
                                       style: TextStyle(fontSize: 16, color: Colors.black),
                                     ),
                                   ],
@@ -2115,35 +2115,54 @@ class _SupportPageState extends State<SupportPage> {
 
   bool _available = false;
 
-late final StreamSubscription<List<PurchaseDetails>> _subscription;
+  StreamSubscription<List<PurchaseDetails>>? _subscription;
 
   @override
   void initState() {
     super.initState();
 
-    _initIAP();
-
-    // ✅ Listen for purchase updates
-    _subscription = _iap.purchaseStream.listen((purchases) {
-      _handlePurchases(purchases);
+    // ✅ Delay IAP init until UI is ready
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _safeInitIAP();
     });
   }
 
-  Future<void> _initIAP() async {
-    final available = await _iap.isAvailable();
-    setState(() {
-      _available = available;
-    });
+  // ✅ SAFE INITIALISATION
+  Future<void> _safeInitIAP() async {
+    try {
+      final available = await _iap.isAvailable();
+
+      if (!mounted) return;
+
+      setState(() {
+        _available = available;
+      });
+
+      _subscription = _iap.purchaseStream.listen(
+        (purchases) {
+          _handlePurchases(purchases);
+        },
+        onError: (error) {
+          debugPrint("IAP error: $error"); // ✅ no print()
+        },
+      );
+
+    } catch (e) {
+      debugPrint("IAP init failed: $e"); // ✅ no print()
+    }
   }
 
+  // ✅ BUY DONATION
   Future<void> _buyDonation(String productId) async {
     final response = await _iap.queryProductDetails({productId});
+
+    if (!mounted) return;
 
     if (response.productDetails.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Donations not available yet')),
       );
-      return;
+      return; // ✅ IMPORTANT FIX
     }
 
     final productDetails = response.productDetails.first;
@@ -2153,7 +2172,7 @@ late final StreamSubscription<List<PurchaseDetails>> _subscription;
     _iap.buyConsumable(purchaseParam: purchaseParam);
   }
 
-  // ✅ Handle purchase results
+  // ✅ HANDLE PURCHASES
   void _handlePurchases(List<PurchaseDetails> purchases) {
     for (final purchase in purchases) {
 
@@ -2173,7 +2192,7 @@ late final StreamSubscription<List<PurchaseDetails>> _subscription;
         );
       }
 
-      // ✅ VERY IMPORTANT (required by Google)
+      // ✅ REQUIRED BY GOOGLE
       if (purchase.pendingCompletePurchase) {
         _iap.completePurchase(purchase);
       }
@@ -2182,7 +2201,7 @@ late final StreamSubscription<List<PurchaseDetails>> _subscription;
 
   @override
   void dispose() {
-    _subscription.cancel(); // ✅ clean up listener
+    _subscription?.cancel();
     super.dispose();
   }
 

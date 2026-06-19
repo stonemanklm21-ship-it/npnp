@@ -1,4 +1,4 @@
-package com.example.dog_tracker
+package com.dwdapp.nopeenopoo
 
 import io.flutter.embedding.android.FlutterActivity
 
